@@ -11,6 +11,11 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const citaj = (subor: string): string => readFileSync(`${root}${subor}`, 'utf8');
 const subory = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
 
+// Nástroje si správcu balíkov vyberajú podľa súborov, ktoré nájdu. Iný než pnpm by nečítal pnpm-workspace.yaml: neplatil
+// by zákaz inštalačných skriptov ani odklad nových verzií a jeho lockfile smie ukazovať na ľubovoľnú adresu.
+const inySpravca = (cesta: string): boolean =>
+  /(^|\/)(yarn\.lock|package-lock\.json|npm-shrinkwrap\.json|bun\.lockb?|bunfig\.toml|deno\.jsonc?|deno\.lock)$/i.test(cesta);
+
 describe('politika repozitára', () => {
   it('za behu niet závislostí; vývojové sú tri, v presných verziách a rovnaké v lockfile', () => {
     const balik = JSON.parse(citaj('package.json')) as Record<string, Record<string, string>>;
@@ -30,8 +35,16 @@ describe('politika repozitára', () => {
     for (const s of subory) {
       if (/(^|\/)\./.test(s)) assert.ok(povoleneBodky.includes(s), s);
       assert.doesNotMatch(s, /pnpmfile|\.gypi?$|\.(pem|key|p12)$|tajn|^AGENTS?\.md$|^GEMINI\.md$/i, s);
+      assert.ok(!inySpravca(s), `${s}: súbor iného správcu balíkov`);
       assert.ok(lstatSync(`${root}${s}`).isFile(), s);
     }
+  });
+
+  it('súbory iných správcov balíkov spozná v koreni, v priečinku aj inou veľkosťou písmen; pnpm nechá', () => {
+    for (const meno of ['yarn.lock', 'package-lock.json', 'npm-shrinkwrap.json', 'bun.lock', 'bun.lockb', 'bunfig.toml', 'deno.json', 'deno.jsonc', 'deno.lock']) {
+      for (const cesta of [meno, `src/${meno}`, `a/b/${meno.toUpperCase()}`]) assert.ok(inySpravca(cesta), cesta);
+    }
+    for (const cesta of ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'docs/deno.json.md']) assert.ok(!inySpravca(cesta), cesta);
   });
 
   it('kód Workera neposiela nič von, nič neinterpretuje a do záznamu píše len zaznam.ts', () => {
