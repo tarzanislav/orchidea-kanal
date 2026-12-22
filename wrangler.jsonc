@@ -1,0 +1,44 @@
+// Relé šifrovaných hlásení (Worker + D1). Zmeny tohto súboru posudzuje vlastník – rozhoduje o súkromí a prístupe.
+// Tajomstvá CITACI_KLUC a REGISTRACNY_KLUC tu nikdy nie sú: nastavujú sa v Cloudflare. Kým chýbajú, relé vracia 503.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "orchidea-kanal",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-23",
+  // Bez telemetrie Wrangleru (súkromie).
+  "send_metrics": false,
+  // Adresa *.workers.dev je zapnutá len na skúšku; po pridelení vlastnej domény ju vypni a doplň "routes".
+  "workers_dev": true,
+  // Verejné náhľady verzií sú vypnuté.
+  "preview_urls": false,
+  "vars": {
+    // Najviac nových správ jednej krabičky za deň (UTC), 1 až 999.
+    "LIMIT_SPRAV_DEN": "60",
+    // Samoregistrácia neznámej krabičky: "nie" (predvolené) alebo "ano" – najviac 3 nové za deň.
+    "SAMOREGISTRACIA": "nie"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "orchidea-kanal",
+      // >>> DOPLNIŤ: ID databázy, ktoré vypíše `wrangler d1 create orchidea-kanal --jurisdiction=eu` (README, krok 2).
+      // ID nie je tajomstvo. Kým je tu tento text, nasadenie sa zastaví.
+      "database_id": "DOPLNIT-ID-DATABAZY-D1",
+      // Údaje len v EÚ. Určuje sa pri vytvorení databázy a neskôr sa NEDÁ zmeniť.
+      "jurisdiction": "eu",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Mazanie správ starších ako 30 dní, raz denne (UTC).
+  "triggers": { "crons": ["17 3 * * *"] },
+  // Do Workers Logs sa neukladá nič: záznam požiadavky by obsahoval adresu, a teda aj tému. Kódy udalostí z kódu
+  // vidno len naživo (wrangler tail). Podrobné voľby sú vypnuté aj zvlášť, keby niekto zapol hlavný prepínač.
+  "observability": {
+    "enabled": false,
+    "redact_query_string": true,
+    "logs": { "enabled": false, "invocation_logs": false },
+    "traces": { "enabled": false }
+  },
+  // Len lokálny vývoj a testy: Worker vidí adresu https:// ako v produkcii (http:// odmieta).
+  "dev": { "upstream_protocol": "https" }
+}
