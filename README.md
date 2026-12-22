@@ -7,7 +7,7 @@ krabička ──HTTPS POST──▶ toto relé ◀──HTTPS GET raz za 15 min�
  zašifruje                drží šifru 30 dní                       uloží šifru                 dešifruje
 ```
 
-Je to hlavná cesta. Záložná je verejné `ntfy.sh`, preto má relé rovnaký tvar adries a odpovedí.
+Je to hlavná cesta. Záložná je verejné `ntfy.sh`, preto má relé rovnaký tvar adries a odpovedí. Čo musí urobiť krabička a domáci server, je na jednej strane v [docs/pre-orchideu.md](docs/pre-orchideu.md).
 
 > **Stav:** pripravené na skúšku, zatiaľ nenasadené. Tvar správ OH2 je návrh, záväzný až po spoločnej kontrole.
 
@@ -125,12 +125,21 @@ V Cloudflare **My Profile → API Tokens → Create Token → Custom token**:
 3. Zapni **Required reviewers** a pridaj seba. Voľbu *Prevent self-review* nechaj vypnutú, inak si vlastné nasadenie neschváliš.
 4. V **Deployment branches and tags** povoľ len vetvu `main`.
 5. Do **Environment secrets** (nie do Repository secrets) pridaj `CLOUDFLARE_API_TOKEN` (krok 4) a `CLOUDFLARE_ACCOUNT_ID` (v Cloudflare na prehľade účtu).
-6. **Settings → Branches / Rules:** vetvu `main` chráň – zmeny len cez PR s úspešnou kontrolou CI.
+6. V tom istom prostredí **vypni** *Allow administrators to bypass configured protection rules*. V novom prostredí býva zapnuté a správca by schválenie preskočil.
+7. **Settings → Rules → Rulesets:** pravidlo pre `main` – zmeny len cez PR s úspešnou kontrolou CI, bez vynúteného prepísania histórie a bez zmazania. Zoznam výnimiek (*Bypass list*) nechaj **prázdny**, nedávaj tam ani seba.
+
+**Schválenie chráni len vtedy, keď ho nevie kliknúť nikto iný.** Schvaľovateľ si jediný, preto každý nástroj s tvojím plným tokenom vie nasadenie spustiť aj schváliť za teba. Agenti (AI) a iné nástroje preto:
+
+- nikdy nedostanú tvoj osobný token ani prihlásenie; najlepšie je pre nich samostatná identita;
+- ich token platí len pre tento repozitár a **nemá** práva *Actions* (zápis), *Deployments* (zápis), *Environments* ani *Administration*.
+
+Keby to niekto obišiel, vie podvrhnúť kód relé: videl by metadáta a zachytil kľúče, ktoré relé dostáva. Obsah hlásení nie.
 
 ### 6. Prvé nasadenie
 1. GitHub: **Actions → Nasadenie → Run workflow** (vetva `main`).
 2. Keď prejdú kontroly, klikni **Review deployments → produkcia → Approve**.
 3. Relé teraz beží, ale na všetko povolené odpovedá **503** – chýbajú mu kľúče. To je správne.
+4. **Po každom nasadení** otvor jeho beh v **Actions → Nasadenie** a pozri, kto ho spustil, kto ho schválil a kedy. Musíš to byť ty a v čase, keď si naozaj klikal – schválenie ukradnutým tokenom by malo tiež tvoje meno. Keď to nesedí: zruš token na GitHube aj kľúč na nasadzovanie, vráť predošlú verziu (**Rollback**) a vymeň čítací, registračný aj kľúče krabičiek.
 
 ### 7. Tajomstvá relé
 1. V Cloudflare otvor **Workers & Pages → orchidea-kanal → Settings → Variables and Secrets**.
@@ -147,7 +156,7 @@ Invoke-RestMethod "$rele/_stav" -Headers $c
 Očakávaš prázdny zoznam `krabicky`. Bez hlavičky musí prísť chyba 404.
 
 ### 9. Vlastná doména (po skúške)
-Vo `wrangler.jsonc` pridaj `routes` s vlastnou doménou a zmeň `workers_dev` na `false`. Na vlastnej doméne sa dá v Cloudflare zapnúť aj obmedzenie počtu požiadaviek (Rate limiting), ktoré zahltenie zastaví ešte pred relé.
+Nie je povinná; či ju potrebuješ, je v časti [Keď niekto minie denný limit](#keď-niekto-minie-denný-limit). Vo `wrangler.jsonc` pridaj `routes` s vlastnou doménou a zmeň `workers_dev` na `false`, inak by sa pravidlá dali obísť cez starú adresu. Zmení sa tým adresa relé v krabičkách aj na domácom serveri.
 
 ## Prevádzka
 
@@ -188,10 +197,10 @@ Pseudonym sa neprepisuje, zapíše sa nová krabička. **S novým kľúčom** je
    $t = @{ pseudonym = 'STARY-PSEUDONYM'; odtlacok = $n; tema = 'TEMA'; vymenit = $true } | ConvertTo-Json -Compress
    Invoke-RestMethod "$rele/_krabicky" -Method Post -Headers $r -ContentType 'application/json' -Body $t
    ```
-3. Zapíš krabičku s novým pseudonymom a pôvodným odtlačkom (postup vyššie) a zmeň pseudonym aj v krabičke.
+3. Zmeň pseudonym v krabičke a až potom zapíš krabičku s novým pseudonymom a pôvodným odtlačkom (postup vyššie).
 4. Staré správy ostanú na čítanie. Po 30 dňoch starú krabičku zmaž.
 
-Kým nie je hotový krok 3, krabička dostáva 404 alebo 403.
+Kým nie je hotový krok 3, krabička dostáva 404 a použije záložnú cestu. V opačnom poradí by dostávala 403 a správy by zahodila.
 
 ### Vymeniť kľúče
 
@@ -211,10 +220,44 @@ Predvolene **vypnutá**. Pri `"SAMOREGISTRACIA": "ano"` sa neznáma krabička za
 |---|---|
 | všetko je 503 | skontroluj obe tajomstvá (krok 7), `LIMIT_SPRAV_DEN` (1 až 999) a `SAMOREGISTRACIA` (`ano`/`nie`); potom stav Cloudflare na cloudflarestatus.com |
 | server dostáva 404 | iný čítací kľúč než v Cloudflare, alebo zlá adresa |
+| server dostáva pri čítaní 429 | niekto minul denný limit účtu – pozri [Keď niekto minie denný limit](#keď-niekto-minie-denný-limit) |
 | krabička dlho mlčí | `/_stav` → `posledna_sprava`; `null` znamená nič za 30 dní. Správy mohli ísť cez `ntfy.sh` |
 | beh plánovača (Cron Triggers) je v Cloudflare označený ako neúspešný | mazanie zlyhalo alebo nestihlo zmazať všetko. Raz to nevadí, ďalší deň pokračuje. Keď sa to opakuje, zníž `LIMIT_SPRAV_DEN` alebo pozri stav D1 – staré správy inak ostávajú dlhšie než 30 dní |
 | po nasadení je horšie | Cloudflare: **Workers & Pages → orchidea-kanal → Deployments → Rollback** na predošlú verziu |
 | relé je úplne mimo | nič netreba robiť hneď: krabičky použijú `ntfy.sh` (drží správy asi 12 hodín) |
+
+### Keď niekto minie denný limit
+Každá požiadavka na relé, aj odmietnutá, sa počíta do 100 000 denne za celý účet. Kto pozná adresu, vie limit minúť aj bez kľúča – stačí niečo vyše jednej požiadavky za sekundu.
+
+**Čo sa stane:** Cloudflare prestane relé spúšťať do polnoci UTC (u nás 1:00, v lete 2:00) a odpovedá sám, podľa dokumentácie stavom 429 (naživo neoverené).
+
+| Kto | Čo sa mu stane |
+|---|---|
+| krabička | nedostane 200, hlásenie pošle záložnou cestou cez `ntfy.sh` |
+| domáci server | z relé do polnoci nič neprečíta |
+| uložené správy | ostávajú v relé 30 dní, nič sa nestratí |
+| útočník | nič neprečíta, neuloží ani nezmaže |
+
+Je to teda vynútený prechod na slabšiu cestu: `ntfy.sh` drží správy asi 12 hodín a chráni ich len utajená téma a šifra.
+
+**Čo má robiť domáci server:**
+
+1. **Ohlásiť vlastníkovi stav 429 z relé.** Pri čítaní ho relé samo nikdy nevracia (denný limit krabičky sa týka len odosielania), takže vždy znamená minutý limit účtu.
+2. **Čítať záložnú cestu stále**, nielen pri poruche relé, a častejšie než raz za 12 hodín.
+3. Posledné `id` z relé nemeniť a po polnoci UTC pokračovať od neho.
+
+**Voľby pred ostrou prevádzkou:**
+
+| Voľba | Za | Proti |
+|---|---|---|
+| **A – vedome prijať** | nič nestojí, nič sa nenastavuje | útok sa dá zopakovať každý deň; počas neho beží len záložná cesta |
+| **B – vlastná doména a pravidlá WAF** | väčšinu zahltenia zastaví Cloudflare ešte pred relé | ročný poplatok za doménu a viac nastavovania; veľký útok z mnohých adries nezastaví celkom |
+
+**Odporúčanie pre domáceho vlastníka s malým rozpočtom: A**, ale až keď domáci server robí všetky tri veci vyššie. Pri niekoľkých krabičkách útok nikomu nič neprezradí a nič nezmaže, len vyradí hlavnú cestu. Na B prejdi, keď sa 429 z relé objaví opakovane alebo keď bude krabičiek toľko, že výpadok hlavnej cesty prekáža.
+
+Pri B nastav v Cloudflare na doméne dve pravidlá (**Security → WAF**; čo dovolí bezplatný plán, over pri nastavovaní):
+- zablokovať požiadavku, ktorá nemá hlavičku `Authorization` alebo má cestu, ktorú relé nepozná;
+- obmedziť počet požiadaviek z jednej adresy IP. Bez neho stačí útočníkovi poslať vymyslenú hlavičku.
 
 ### Obnova po strate databázy
 1. Skús **Time Travel** v D1 – vráti databázu do staršieho okamihu.
@@ -248,7 +291,7 @@ Tri správy denne sú bežný denný súhrn, 60 je predvolený strop (`LIMIT_SPR
 | zapísané krabičky | 500 |
 | mazanie | raz denne, najviac 10 000 správ na beh; keď nestačí, beh skončí chybou a ďalší pokračuje |
 
-**Známe obmedzenia:** kto pozná adresu relé, vie aj bez kľúča míňať denné požiadavky účtu – uložiť však nič nevie. Adresa sa objaví vo verejnom zázname nasadenia na GitHube; bezpečnosť na jej utajení nestojí. Relé počíta s jednou databázou D1 bez replikácie na čítanie; nezapínaj ju.
+**Známe obmedzenia:** kto pozná adresu relé, vie aj bez kľúča míňať denné požiadavky účtu ([čo s tým](#keď-niekto-minie-denný-limit)) – uložiť však nič nevie. Adresa sa objaví vo verejnom zázname nasadenia na GitHube; bezpečnosť na jej utajení nestojí. Relé počíta s jednou databázou D1 bez replikácie na čítanie; nezapínaj ju.
 
 ## Vývoj
 
