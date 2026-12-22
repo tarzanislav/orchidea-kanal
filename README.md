@@ -87,7 +87,7 @@ Tlačidlá v Cloudflare a GitHube sa občas premenujú. Keď niečo nenájdeš, 
 
 ### 1. Účet
 1. Prihlás sa do Cloudflare s dvojfázovým overením.
-2. Rozhodni sa, či relé pôjde na ten istý účet ako Prometeum. Bezplatné limity (100 000 požiadaviek denne) sú **spoločné pre celý účet**: keby niekto relé zahltil, zasiahne to aj ostatné Workery. Bezpečnejší je samostatný účet alebo platený plán.
+2. Relé patrí do **druhého účtu Cloudflare** pod tým istým prihlásením, nie do účtu Prometea (rozhodnutie vlastníka 22. 12. 2026). Účet má všeobecný názov, bezplatný plán a žiadne platobné údaje. Bezplatné limity (100 000 požiadaviek denne) sú **spoločné pre celý účet**: keby niekto relé zahltil, zasiahne to aj ostatné Workery v ňom.
 
 ### 2. Databáza D1 v EÚ
 1. V Cloudflare otvor **Storage & databases → D1 → Create database**.
