@@ -38,6 +38,8 @@ function najdiCiel(cesta: string): Ciel | null {
       return { metoda: 'POST', obsluha: (z, k, n) => prepniKrabicku(z, k, n, false), tema: '' };
     case '/_krabicky/zapni':
       return { metoda: 'POST', obsluha: (z, k, n) => prepniKrabicku(z, k, n, true), tema: '' };
+    case '/_krabicky/zmaz':
+      return { metoda: 'POST', obsluha: zmazKrabicku, tema: '' };
     case '/_stav':
       return { metoda: 'GET', obsluha: stav, tema: '' };
   }
@@ -73,6 +75,10 @@ async function maKluc(ziadost: Request, ocakavany: string): Promise<boolean> {
   return kluc !== null && rovnake(await odtlacok(kluc), ocakavany);
 }
 
+/** Čítací a registračný kľúč nikdy nesmie byť zároveň kľúčom krabičky – platí pre vlastníka aj samoregistráciu. */
+const jeKlucRele = (n: Nastavenia, odtlacokKluca: string): boolean =>
+  rovnake(odtlacokKluca, n.odtlacokCitacieho) || rovnake(odtlacokKluca, n.odtlacokRegistracneho);
+
 // ---------------------------------------------------------------------------------------------------------------
 // Správy: krabička → relé → server zberača
 // ---------------------------------------------------------------------------------------------------------------
@@ -94,7 +100,7 @@ const prijmiSpravu: Obsluha = async (ziadost, k, n, tema) => {
   const odtlacokKluca = await odtlacok(kluc);
   let krabicka = await d1.krabickaPodlaKluca(k.db, odtlacokKluca);
   let telo: Telo | undefined;
-  if (!krabicka && n.samoregistracia) {
+  if (!krabicka && n.samoregistracia && !jeKlucRele(n, odtlacokKluca)) {
     telo = await citajSpravu(ziadost);
     if (typeof telo === 'string') return nenajdene();
     const nova = { pseudonym: telo.pseudonym, odtlacok: odtlacokKluca, tema };
@@ -186,19 +192,41 @@ const zapisKrabicku: Obsluha = async (ziadost, k, n) => {
   const { pseudonym, odtlacok: kluc, tema, vymenit = false } = telo ?? {};
   if (typeof pseudonym !== 'string' || typeof kluc !== 'string' || typeof tema !== 'string' || typeof vymenit !== 'boolean') return chyba(400, 'zle_udaje');
   if (!jePseudonym(pseudonym) || !jeOdtlacok(kluc) || !jeTema(tema)) return chyba(400, 'zle_udaje');
-  // Čítací a registračný kľúč nesmie byť zároveň kľúčom krabičky.
-  if (kluc === n.odtlacokCitacieho || kluc === n.odtlacokRegistracneho) return chyba(400, 'zle_udaje');
+  if (jeKlucRele(n, kluc)) return chyba(400, 'zle_udaje');
   return ZAPISY[await d1.zapisKrabicku(k.db, { pseudonym, odtlacok: kluc, tema }, vymenit, k.teraz())]();
 };
 
+/** Telo `{"pseudonym"}`; čokoľvek iné je `null`. */
+async function citajPseudonym(ziadost: Request): Promise<string | null> {
+  const pseudonym = (await citajObjekt(ziadost, ['pseudonym']))?.['pseudonym'];
+  return typeof pseudonym === 'string' && jePseudonym(pseudonym) ? pseudonym : null;
+}
+
 async function prepniKrabicku(ziadost: Request, k: Kontext, n: Nastavenia, zapnuta: boolean): Promise<Response> {
   if (!(await maKluc(ziadost, n.odtlacokRegistracneho))) return nenajdene();
-  const pseudonym = (await citajObjekt(ziadost, ['pseudonym']))?.['pseudonym'];
-  if (typeof pseudonym !== 'string' || !jePseudonym(pseudonym)) return chyba(400, 'zle_udaje');
+  const pseudonym = await citajPseudonym(ziadost);
+  if (pseudonym === null) return chyba(400, 'zle_udaje');
   if (!(await d1.prepniKrabicku(k.db, pseudonym, zapnuta))) return chyba(404, 'neznama_krabicka');
   zapis(zapnuta ? 'krabicka_zapnuta' : 'krabicka_vypnuta');
   return json({ vysledok: zapnuta ? 'zapnuta' : 'vypnuta' });
 }
+
+const zmazKrabicku: Obsluha = async (ziadost, k, n) => {
+  if (!(await maKluc(ziadost, n.odtlacokRegistracneho))) return nenajdene();
+  const pseudonym = await citajPseudonym(ziadost);
+  if (pseudonym === null) return chyba(400, 'zle_udaje');
+  switch (await d1.zmazKrabicku(k.db, pseudonym)) {
+    case 'neznama':
+      return chyba(404, 'neznama_krabicka');
+    case 'zapnuta':
+      return chyba(409, 'krabicka_je_zapnuta');
+    case 'ma_spravy':
+      return chyba(409, 'krabicka_ma_spravy');
+    case 'zmazana':
+      zapis('krabicka_zmazana');
+      return json({ vysledok: 'zmazana' });
+  }
+};
 
 const sekundy = (ms: number): number => Math.floor(ms / 1000);
 

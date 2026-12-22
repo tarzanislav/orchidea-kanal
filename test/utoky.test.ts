@@ -46,6 +46,11 @@ describe('prístup', () => {
       r.sprava('/_krabicky', {}, novyKluc()),
       r.sprava('/_krabicky/vypni', { pseudonym: P1 }, r.citaci),
       r.sprava('/_krabicky/zapni', { pseudonym: P2 }, vypnuta.kluc),
+      // Vypnutá krabička bez správ by sa správnym kľúčom zmazať dala.
+      r.ziadaj('/_krabicky/zmaz', { telo: JSON.stringify({ pseudonym: P2 }) }),
+      ...[r.citaci, k.kluc, vypnuta.kluc, novyKluc(), 'kratky'].map((kluc) => r.sprava('/_krabicky/zmaz', { pseudonym: P2 }, kluc)),
+      r.sprava('/_krabicky/zmaz', { pseudonym: '0000000000000000' }, novyKluc()),
+      r.sprava('/_krabicky/zmaz', 'smeti', novyKluc()),
     ]);
     assert.equal(pokusy[0]?.stav, 404);
     assert.equal(new Set(pokusy.map(otlacok)).size, 1);
@@ -64,13 +69,13 @@ describe('prístup', () => {
       assert.equal(otlacok(a), otlacok(b));
     }
     for (const cesta of [`/${TEMA}/json`, '/_stav']) assert.equal((await r.ziadaj(cesta, { telo: 'x' })).hlavicky.get('Allow'), 'GET');
-    assert.equal((await r.ziadaj('/_krabicky')).stav, 405);
+    for (const cesta of ['/_krabicky', '/_krabicky/zmaz']) assert.equal((await r.ziadaj(cesta)).hlavicky.get('Allow'), 'POST');
   });
 
   it('iné tvary adries sú 404: lomky navyše, percentá, krátke témy, publikovanie cez GET', async () => {
     const r = new Rele();
     const k = await r.krabicka(P1);
-    for (const cesta of [`/${TEMA}/`, `//${TEMA}`, `/${TEMA}/json/`, `/${TEMA}/raw`, `/${TEMA}/sse`, `/${TEMA}/publish`, `/${TEMA},${TEMA}`, `/%73${TEMA.slice(1)}`, '/kratka', '/_krabicky/', '/_krabicky/zmaz', '/_STAV']) {
+    for (const cesta of [`/${TEMA}/`, `//${TEMA}`, `/${TEMA}/json/`, `/${TEMA}/raw`, `/${TEMA}/sse`, `/${TEMA}/publish`, `/${TEMA},${TEMA}`, `/%73${TEMA.slice(1)}`, '/kratka', '/_krabicky/', '/_krabicky/zmaz/', '/_krabicky/zmazat', '/_STAV']) {
       assert.equal((await r.ziadaj(cesta, { kluc: k.kluc, telo: oh1(P1) })).stav, 404, cesta);
       assert.equal((await r.ziadaj(cesta, { kluc: r.citaci })).stav, 404, cesta);
     }
@@ -275,7 +280,7 @@ describe('poruchy a nastavenia', () => {
     for (const telo of [s, s, oh1(P1), oh1(P2), 'x', 'x'.repeat(5000)]) await r.posli(k, telo);
     await r.ziadaj(`/${TEMA}`, { kluc: novyKluc(), telo: oh1(P2) });
     await r.sprava('/_krabicky', { pseudonym: P1, odtlacok: odtlacokKluca(novyKluc()), tema: TEMA, vymenit: true });
-    for (const c of ['vypni', 'zapni']) await r.sprava(`/_krabicky/${c}`, { pseudonym: P1 });
+    for (const c of ['vypni', 'zapni', 'zmaz']) await r.sprava(`/_krabicky/${c}`, { pseudonym: P1 });
     await r.citaj('all');
     await upratuj(r.db, POLUDNIE);
     r.prostredie = {};

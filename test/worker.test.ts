@@ -134,6 +134,15 @@ describe('relé vo workerd so skutočným D1', () => {
     assert.equal((await beh()).outcome, 'ok');
   });
 
+  it('zmaže len vypnutú krabičku bez správ', async () => {
+    const pseudonym = '00000000000000bb';
+    await krabicka(pseudonym);
+    const volaj = async (co: string, p: string): Promise<number> => (await ziadaj(`/_krabicky/${co}`, { kluc: registracny, telo: JSON.stringify({ pseudonym: p }) })).stav;
+    assert.equal(await volaj('zmaz', pseudonym), 409);
+    assert.deepEqual([await volaj('vypni', pseudonym), await volaj('zmaz', pseudonym), await volaj('zmaz', pseudonym)], [200, 200, 404]);
+    assert.deepEqual([await volaj('vypni', P1), await volaj('zmaz', P1)], [200, 409], 'P1 má správy');
+  });
+
   it('do záznamu Workera ide len kód udalosti', () => {
     const zaznam = harness.getLogs().map((z) => z.message.trim());
     assert.ok(zaznam.includes('sprava_ulozena'), zaznam.slice(0, 5).join());

@@ -14,6 +14,7 @@ export type Udalost =
   | 'krabicka_sama'
   | 'krabicka_vypnuta'
   | 'krabicka_zapnuta'
+  | 'krabicka_zmazana'
   | 'mazanie_hotove'
   | 'mazanie_nedokoncene'
   | 'mazanie_zlyhalo'

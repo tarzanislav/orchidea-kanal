@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { DEN_MS, NAJVIAC_KRABICIEK } from '../src/databaza.ts';
-import { POLUDNIE, Rele, TEMA, idcka, novyKluc, odtlacokKluca, oh1 } from './support/rele.ts';
+import { upratuj } from '../src/obsluha.ts';
+import { POLUDNIE, Rele, TEMA, idcka, novyKluc, odtlacokKluca, oh1, zaznamy } from './support/rele.ts';
 
 const P1 = '0123456789abcdef';
 const P2 = 'fedcba9876543210';
@@ -131,6 +132,79 @@ describe('vypnutie, zapnutie a stav', () => {
   });
 });
 
+describe('zmazanie krabičky', () => {
+  const zmaz = async (r: Rele, pseudonym: string): Promise<unknown[]> => {
+    const o = await r.sprava('/_krabicky/zmaz', { pseudonym });
+    return [o.stav, o.stav === 200 ? vysledok(o.telo) : kodChyby(o.telo)];
+  };
+
+  it('zmaže len vypnutú krabičku bez správ; zapnutá a krabička so správami ostanú', async () => {
+    const r = new Rele();
+    const k = await r.krabicka(P1);
+    await r.krabicka(P2);
+    assert.deepEqual(await zmaz(r, P1), [409, 'krabicka_je_zapnuta']);
+    await r.posli(k, oh1(P1));
+    await r.sprava('/_krabicky/vypni', { pseudonym: P1 });
+    assert.deepEqual(await zmaz(r, P1), [409, 'krabicka_ma_spravy']);
+    assert.equal(r.db.pocet('krabicky'), 2);
+    assert.equal(idcka(await r.citaj('all')).length, 1, 'správa ostala');
+    r.cas += 31 * DEN_MS;
+    await upratuj(r.db, r.cas);
+    zaznamy.length = 0;
+    assert.deepEqual(await zmaz(r, P1), [200, 'zmazana']);
+    assert.deepEqual(zaznamy, [['krabicka_zmazana']]);
+    assert.deepEqual(await zmaz(r, P1), [404, 'neznama_krabicka']);
+    assert.equal((await r.posli(k, oh1(P1))).stav, 404);
+    assert.equal(r.db.pocet('krabicky'), 1, 'druhá krabička ostala');
+  });
+
+  it('po zmazaní je pseudonym aj kľúč voľný', async () => {
+    const r = new Rele();
+    const k = await r.krabicka(P1);
+    await r.sprava('/_krabicky/vypni', { pseudonym: P1 });
+    await zmaz(r, P1);
+    assert.equal((await r.sprava('/_krabicky', { pseudonym: P2, odtlacok: odtlacokKluca(k.kluc), tema: TEMA })).stav, 200);
+    await r.krabicka(P1);
+  });
+
+  it('zlé údaje sú 400 a nič nezmažú', async () => {
+    const r = new Rele();
+    await r.krabicka(P1);
+    await r.sprava('/_krabicky/vypni', { pseudonym: P1 });
+    for (const telo of [{}, null, { pseudonym: 'x' }, { pseudonym: P1, navyse: 1 }, { pseudonym: [P1] }]) assert.equal((await r.sprava('/_krabicky/zmaz', telo)).stav, 400);
+    assert.equal(r.db.pocet('krabicky'), 1);
+  });
+
+  it('súbeh so zapnutím a odoslaním: prijatá správa nikdy neostane bez krabičky', async () => {
+    const r = new Rele();
+    const k = await r.krabicka(P1);
+    await r.sprava('/_krabicky/vypni', { pseudonym: P1 });
+    const [, , ...spravy] = await Promise.all([
+      r.sprava('/_krabicky/zapni', { pseudonym: P1 }),
+      r.sprava('/_krabicky/zmaz', { pseudonym: P1 }),
+      ...Array.from({ length: 10 }, () => r.posli(k, oh1(P1))),
+    ]);
+    const prijate = spravy.filter((o) => o.stav === 200).length;
+    assert.equal(r.db.pocet('spravy'), prijate);
+    assert.ok(prijate === 0 || r.db.pocet('krabicky') === 1);
+  });
+
+  it('postup z README: nový pseudonym s tým istým kľúčom cez náhradný odtlačok, staré správy ostanú na čítanie', async () => {
+    const r = new Rele();
+    const k = await r.krabicka(P1);
+    await r.posli(k, oh1(P1));
+    await r.sprava('/_krabicky/vypni', { pseudonym: P1 });
+    const nova = { pseudonym: P2, odtlacok: odtlacokKluca(k.kluc), tema: TEMA };
+    assert.equal(kodChyby((await r.sprava('/_krabicky', nova)).telo), 'kluc_ma_ina_krabicka');
+    const nahradny = { pseudonym: P1, odtlacok: odtlacokKluca(novyKluc()), tema: TEMA, vymenit: true };
+    assert.equal(vysledok((await r.sprava('/_krabicky', nahradny)).telo), 'vymenena');
+    assert.equal(vysledok((await r.sprava('/_krabicky', nova)).telo), 'zapisana');
+    assert.equal((await r.posli({ ...k, pseudonym: P2 }, oh1(P2))).stav, 200);
+    assert.equal((await r.posli(k, oh1(P1))).stav, 403, 'starý pseudonym už nejde');
+    assert.equal(idcka(await r.citaj('all')).length, 2);
+  });
+});
+
 describe('samoregistrácia', () => {
   const neznama = (r: Rele, pseudonym: string, tema = TEMA, kluc = novyKluc()) => r.ziadaj(`/${tema}`, { kluc, telo: oh1(pseudonym) });
   const p = (i: number): string => i.toString(16).padStart(16, '0');
@@ -164,6 +238,15 @@ describe('samoregistrácia', () => {
     const o = await Promise.all([neznama(r, P2, TEMA, kluc), neznama(r, P2, TEMA, kluc)]);
     assert.deepEqual(o.map((x) => x.stav), [200, 200]);
     assert.equal(r.db.pocet('krabicky'), 2);
+  });
+
+  it('čítacím ani registračným kľúčom sa krabička zapísať nedá', async () => {
+    const r = new Rele({ SAMOREGISTRACIA: 'ano' });
+    await r.krabicka(P1);
+    for (const kluc of [r.citaci, r.registracny]) assert.equal((await neznama(r, P2, TEMA, kluc)).stav, 404);
+    assert.equal(r.db.pocet('krabicky'), 1);
+    assert.equal(r.db.pocet('spravy'), 0);
+    assert.equal((await neznama(r, P2)).stav, 200, 'vlastným kľúčom áno');
   });
 
   it('nedá sa ňou prevziať pseudonym, založiť nová téma ani obísť vypnutie', async () => {

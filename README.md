@@ -31,7 +31,7 @@ Každé volanie okrem neznámych adries potrebuje hlavičku `Authorization: Bear
 |---|---|---|
 | kľúč krabičky | jedna krabička | písať do svojej témy pod svojím pseudonymom |
 | čítací (`CITACI_KLUC`) | domáci server zberača | čítať správy a stav |
-| registračný (`REGISTRACNY_KLUC`) | vlastník | zapísať, vypnúť a zapnúť krabičku |
+| registračný (`REGISTRACNY_KLUC`) | vlastník | zapísať, vypnúť, zapnúť a zmazať krabičku |
 
 | Volanie | Kľúč | Čo robí |
 |---|---|---|
@@ -39,6 +39,7 @@ Každé volanie okrem neznámych adries potrebuje hlavičku `Authorization: Bear
 | `GET /<téma>/json?poll=1&since=…` | čítací | Riadky JSON s tými istými piatimi poľami od najstaršej správy, najviac 100. `since` je posledné `id`, unixový čas alebo `all`. Neznáma hodnota znamená všetko. |
 | `POST /_krabicky` | registračný | `{"pseudonym","odtlacok","tema"}`. Opakovanie s tými istými údajmi je bez chyby. Iný kľúč alebo tému zmení len `"vymenit":true`. |
 | `POST /_krabicky/vypni`, `/_krabicky/zapni` | registračný | `{"pseudonym"}` |
+| `POST /_krabicky/zmaz` | registračný | `{"pseudonym"}`. Zmaže len vypnutú krabičku bez uložených správ, inak 409. |
 | `GET /_stav` | čítací | Krabičky: pseudonym, stav, čas poslednej správy, počty. |
 
 **Tvar správy** (jediné miesto v kóde: `src/tvar.ts`):
@@ -169,6 +170,29 @@ Invoke-RestMethod "$rele/_krabicky/vypni" -Method Post -Headers $r -ContentType 
 ```
 Platí okamžite. Staršie správy ostanú na čítanie. Späť ju zapne `/_krabicky/zapni`.
 
+### Zmazať krabičku
+Najprv ju vypni a počkaj, kým sa jej správy zmažú (30 dní po poslednej). Potom v tom istom príkaze použi `/_krabicky/zmaz`. Chyba 409 znamená, že je ešte zapnutá alebo má správy.
+
+Ukradnutú krabičku nemaž, stačí vypnutá: zmazaná by sa pri zapnutej samoregistrácii mohla vrátiť aj so starým kľúčom.
+
+### Zmeniť pseudonym
+Pseudonym sa neprepisuje, zapíše sa nová krabička. **S novým kľúčom** je to jednoduché: zapíš novú a starú vypni. Keď má **kľúč ostať ten istý**, treba ho najprv starej krabičke odobrať, lebo jeden kľúč môže mať len jedna:
+
+1. Vypni krabičku so starým pseudonymom.
+2. Daj jej náhradný odtlačok, ku ktorému nikto nemá kľúč. Téma ostáva pôvodná:
+
+   ```powershell
+   $b = New-Object byte[] 32
+   [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+   $n = -join ($b | ForEach-Object { $_.ToString('x2') })
+   $t = @{ pseudonym = 'STARY-PSEUDONYM'; odtlacok = $n; tema = 'TEMA'; vymenit = $true } | ConvertTo-Json -Compress
+   Invoke-RestMethod "$rele/_krabicky" -Method Post -Headers $r -ContentType 'application/json' -Body $t
+   ```
+3. Zapíš krabičku s novým pseudonymom a pôvodným odtlačkom (postup vyššie) a zmeň pseudonym aj v krabičke.
+4. Staré správy ostanú na čítanie. Po 30 dňoch starú krabičku zmaž.
+
+Kým nie je hotový krok 3, krabička dostáva 404 alebo 403.
+
 ### Vymeniť kľúče
 
 | Čo uniklo alebo sa stratilo | Postup |
@@ -179,7 +203,7 @@ Platí okamžite. Staršie správy ostanú na čítanie. Späť ju zapne `/_krab
 | kľúč na nasadzovanie | v Cloudflare ho zruš (Roll/Delete), vytvor nový a vymeň `CLOUDFLARE_API_TOKEN` v prostredí `produkcia` |
 
 ### Samoregistrácia
-Predvolene **vypnutá**. Pri `"SAMOREGISTRACIA": "ano"` sa neznáma krabička zapíše sama prvou platnou správou, najviac 3 nové za deň a len na tému, ktorú už používa zapnutá krabička zapísaná vlastníkom. Obsadený pseudonym sa prevziať nedá. Kým je zapnutá, kto pozná tému, vie zapísať cudziu krabičku a z odpovede zistí, že téma existuje. Zapni ju len na chvíľu a potom pozri `/_stav` (`zapisala_sa_sama`).
+Predvolene **vypnutá**. Pri `"SAMOREGISTRACIA": "ano"` sa neznáma krabička zapíše sama prvou platnou správou, najviac 3 nové za deň a len na tému, ktorú už používa zapnutá krabička zapísaná vlastníkom. Obsadený pseudonym sa prevziať nedá a čítacím ani registračným kľúčom sa krabička nezapíše. Kým je zapnutá, kto pozná tému, vie zapísať cudziu krabičku a z odpovede zistí, že téma existuje. Zapni ju len na chvíľu a potom pozri `/_stav` (`zapisala_sa_sama`).
 
 ### Keď niečo nejde
 

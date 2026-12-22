@@ -165,6 +165,20 @@ export async function prepniKrabicku(db: Databaza, pseudonym: string, zapnuta: b
   return meta.changes > 0;
 }
 
+export type Zmazanie = 'zmazana' | 'neznama' | 'zapnuta' | 'ma_spravy';
+
+/** Zmaže krabičku, len ak je vypnutá a nemá uloženú žiadnu správu – obe podmienky platia v tom istom príkaze. */
+export async function zmazKrabicku(db: Databaza, pseudonym: string): Promise<Zmazanie> {
+  const { meta } = await db
+    .prepare('DELETE FROM krabicky WHERE pseudonym = ?1 AND zapnuta = 0 AND NOT EXISTS (SELECT 1 FROM spravy WHERE krabicka = ?1)')
+    .bind(pseudonym)
+    .run();
+  if (meta.changes > 0) return 'zmazana';
+  const ostala = await db.prepare(`${KRABICKA} WHERE pseudonym = ?1`).bind(pseudonym).first<Krabicka>();
+  if (!ostala) return 'neznama';
+  return ostala.zapnuta === 1 ? 'zapnuta' : 'ma_spravy';
+}
+
 export interface StavKrabicky {
   readonly pseudonym: string;
   readonly zapnuta: number;
