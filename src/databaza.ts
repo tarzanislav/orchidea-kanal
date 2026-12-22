@@ -17,7 +17,7 @@ export interface Databaza {
 export const DEN_MS = 86_400_000;
 /** Správy sa mažú po toľkých dňoch. */
 export const UCHOVANIE_DNI = 30;
-/** Tá istá správa sa v tomto okne neuloží druhýkrát. */
+/** Tá istá správa krabičky sa v tej istej téme v tomto okne neuloží druhýkrát. */
 export const OKNO_OPAKOVANIA_MS = DEN_MS;
 /** Najviac správ v jednej odpovedi: 100 × (4 096 B + obal) < 0,5 MiB – klient dovolí 4 MiB, bezplatný plán 10 ms CPU. */
 export const NAJVIAC_RIADKOV = 100;
@@ -55,7 +55,10 @@ export interface NovaSprava {
   readonly limitDen: number;
 }
 
-/** Uloží správu, ak je krabička stále zapnutá, správa nie je opakovaná a krabička je pod denným limitom. */
+/**
+ * Uloží správu, ak je krabička stále zapnutá, správa nie je opakovaná a krabička je pod denným limitom. Opakovaná je
+ * len v tej istej téme: po presune krabičky by inak relé potvrdilo správu, ktorú v novej téme nikto neprečíta.
+ */
 export async function ulozSpravu(db: Databaza, s: NovaSprava): Promise<Ulozenie> {
   const { pseudonym, odtlacok, tema } = s.krabicka;
   const okno = s.teraz - OKNO_OPAKOVANIA_MS;
@@ -65,7 +68,7 @@ export async function ulozSpravu(db: Databaza, s: NovaSprava): Promise<Ulozenie>
        SELECT MAX(?1, COALESCE((SELECT MAX(poradie) FROM spravy), 0) + 1), k.tema, k.pseudonym, ?2, ?3
        FROM krabicky AS k
        WHERE k.pseudonym = ?4 AND k.odtlacok = ?5 AND k.tema = ?6 AND k.zapnuta = 1
-         AND NOT EXISTS (SELECT 1 FROM spravy AS o WHERE o.krabicka = k.pseudonym AND o.poradie > ?7 AND o.odtlacok = ?2)
+         AND NOT EXISTS (SELECT 1 FROM spravy AS o WHERE o.krabicka = k.pseudonym AND o.tema = k.tema AND o.poradie > ?7 AND o.odtlacok = ?2)
          AND (SELECT COUNT(*) FROM spravy AS d WHERE d.krabicka = k.pseudonym AND d.poradie >= ?8) < ?9
        RETURNING poradie`,
     )
@@ -75,8 +78,8 @@ export async function ulozSpravu(db: Databaza, s: NovaSprava): Promise<Ulozenie>
 
   // Neuložila sa – zistíme prečo. Opakovaná správa má prednosť pred limitom: krabička dostane pôvodné id.
   const povodna = await db
-    .prepare('SELECT poradie FROM spravy WHERE krabicka = ?1 AND poradie > ?2 AND odtlacok = ?3 ORDER BY poradie LIMIT 1')
-    .bind(pseudonym, okno, s.odtlacokSpravy)
+    .prepare('SELECT poradie FROM spravy WHERE krabicka = ?1 AND poradie > ?2 AND odtlacok = ?3 AND tema = ?4 ORDER BY poradie LIMIT 1')
+    .bind(pseudonym, okno, s.odtlacokSpravy, tema)
     .first<{ poradie: number }>();
   if (povodna) return { druh: 'opakovana', poradie: povodna.poradie };
   const teraz = await krabickaPodlaKluca(db, odtlacok);

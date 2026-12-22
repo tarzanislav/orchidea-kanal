@@ -4,8 +4,8 @@ import { describe, it } from 'node:test';
 import { DEN_MS, NAJVIAC_RIADKOV } from '../src/databaza.ts';
 import { upratuj } from '../src/obsluha.ts';
 import { ServerZberaca, platneId, platnaTema, riadokSurovy, rozoberPoll, tvarSpravy, zRiadkuSuroveho } from './support/orchidea.ts';
-import { POLUDNIE, RELE, Rele, TEMA, idZ, idcka, oh1, oh2 } from './support/rele.ts';
-import type { Odpoved } from './support/rele.ts';
+import { POLUDNIE, RELE, Rele, TEMA, idZ, idcka, odtlacokKluca, oh1, oh2 } from './support/rele.ts';
+import type { Krabicka, Odpoved } from './support/rele.ts';
 
 const P1 = '0123456789abcdef';
 const P2 = 'fedcba9876543210';
@@ -193,6 +193,36 @@ describe('opakované odoslanie', () => {
     assert.equal(r.db.pocet('spravy'), 1);
     assert.equal(new Set(o.map((x) => x.telo)).size, 1);
     assert.ok(o.every((x) => x.stav === 200));
+  });
+});
+
+describe('opakované odoslanie po zmene témy', () => {
+  const presun = async (r: Rele, k: Krabicka, tema: string): Promise<Krabicka> => {
+    const o = await r.sprava('/_krabicky', { pseudonym: k.pseudonym, odtlacok: odtlacokKluca(k.kluc), tema, vymenit: true });
+    assert.equal(o.stav, 200, o.telo);
+    return { ...k, tema };
+  };
+
+  it('tá istá správa sa v novej téme uloží a server ju tam prečíta', async () => {
+    const r = new Rele();
+    const stara = await r.krabicka(P1);
+    const sprava = oh1(P1);
+    const prva = await r.posli(stara, sprava);
+    const nova = await presun(r, stara, `${TEMA}-nova`);
+    const druha = await r.posli(nova, sprava);
+    assert.equal(druha.stav, 200);
+    assert.deepEqual(rozoberPoll((await r.citaj('all', nova.tema)).telo, nova.tema).map((p) => p.sprava), [sprava]);
+    assert.notEqual(idZ(druha), idZ(prva));
+    assert.equal(idZ(await r.posli(nova, sprava)), idZ(druha), 'v novej téme sa opakovanie zase rozpozná');
+    assert.equal(r.db.pocet('spravy'), 2);
+  });
+
+  it('nad limitom sa správa zo starej témy nepotvrdí ako uložená v novej', async () => {
+    const r = new Rele({ LIMIT_SPRAV_DEN: '1' });
+    const stara = await r.krabicka(P1);
+    const sprava = oh1(P1);
+    assert.equal((await r.posli(stara, sprava)).stav, 200);
+    assert.equal((await r.posli(await presun(r, stara, `${TEMA}-nova`), sprava)).stav, 429);
   });
 });
 
