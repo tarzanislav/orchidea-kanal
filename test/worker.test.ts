@@ -122,6 +122,18 @@ describe('relé vo workerd so skutočným D1', () => {
     assert.equal(results[0]?.['n'], 0);
   });
 
+  it('keď beh plánovača všetko nestihne zmazať, skončí ako neúspešný a ďalší to dokončí', async () => {
+    const db = await databaza();
+    const vloz = db.prepare(
+      `WITH RECURSIVE rad (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM rad WHERE i < 10001)
+       INSERT INTO spravy (poradie, tema, krabicka, odtlacok, sprava) SELECT i, ?1, ?2, ?3, 'x' FROM rad`,
+    );
+    await vloz.bind(TEMA, P1, 'e'.repeat(64)).run();
+    const beh = () => harness.getWorker().scheduled({ cron: '17 3 * * *', scheduledTime: new Date() });
+    assert.equal((await beh()).outcome, 'exception');
+    assert.equal((await beh()).outcome, 'ok');
+  });
+
   it('do záznamu Workera ide len kód udalosti', () => {
     const zaznam = harness.getLogs().map((z) => z.message.trim());
     assert.ok(zaznam.includes('sprava_ulozena'), zaznam.slice(0, 5).join());

@@ -224,7 +224,10 @@ const stav: Obsluha = async (ziadost, k, n) => {
 // Plánovač
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Denné mazanie starých správ. Chyba sa ohlási len kódom, aby bol beh v Cloudflare označený ako neúspešný. */
+/**
+ * Denné mazanie starých správ. Porucha aj nedokončené mazanie skončia výnimkou (len s kódom), aby bol beh plánovača
+ * v Cloudflare označený ako neúspešný – záznamy sú vypnuté a inak by si to nikto nevšimol. Ďalší beh pokračuje.
+ */
 export async function upratuj(db: Databaza, teraz: number): Promise<void> {
   let hotovo: boolean;
   try {
@@ -233,5 +236,9 @@ export async function upratuj(db: Databaza, teraz: number): Promise<void> {
     zapis('mazanie_zlyhalo');
     throw new Error('mazanie_zlyhalo');
   }
-  zapis(hotovo ? 'mazanie_hotove' : 'mazanie_nedokoncene');
+  if (!hotovo) {
+    zapis('mazanie_nedokoncene');
+    throw new Error('mazanie_nedokoncene');
+  }
+  zapis('mazanie_hotove');
 }

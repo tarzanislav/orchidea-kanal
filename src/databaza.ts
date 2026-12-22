@@ -189,7 +189,7 @@ export async function stavKrabiciek(db: Databaza, teraz: number): Promise<StavKr
   return results;
 }
 
-/** Zmaže správy staršie ako 30 dní po dávkach, od najstarších. `false` = ešte niečo ostalo na ďalší beh. */
+/** Zmaže správy staršie ako 30 dní po dávkach, od najstarších. `false` = dávky sa minuli a niečo mohlo ostať. */
 export async function zmazStare(db: Databaza, teraz: number): Promise<boolean> {
   for (let i = 0; i < NAJVIAC_DAVOK; i++) {
     const { meta } = await db

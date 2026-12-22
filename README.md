@@ -188,6 +188,7 @@ Predvolene **vypnutá**. Pri `"SAMOREGISTRACIA": "ano"` sa neznáma krabička za
 | všetko je 503 | skontroluj obe tajomstvá (krok 7), `LIMIT_SPRAV_DEN` (1 až 999) a `SAMOREGISTRACIA` (`ano`/`nie`); potom stav Cloudflare na cloudflarestatus.com |
 | server dostáva 404 | iný čítací kľúč než v Cloudflare, alebo zlá adresa |
 | krabička dlho mlčí | `/_stav` → `posledna_sprava`; `null` znamená nič za 30 dní. Správy mohli ísť cez `ntfy.sh` |
+| beh plánovača (Cron Triggers) je v Cloudflare označený ako neúspešný | mazanie zlyhalo alebo nestihlo zmazať všetko. Raz to nevadí, ďalší deň pokračuje. Keď sa to opakuje, zníž `LIMIT_SPRAV_DEN` alebo pozri stav D1 – staré správy inak ostávajú dlhšie než 30 dní |
 | po nasadení je horšie | Cloudflare: **Workers & Pages → orchidea-kanal → Deployments → Rollback** na predošlú verziu |
 | relé je úplne mimo | nič netreba robiť hneď: krabičky použijú `ntfy.sh` (drží správy asi 12 hodín) |
 
@@ -213,13 +214,15 @@ Bezplatný plán dovolí denne **100 000 zapísaných riadkov D1** a **100 000 p
 
 Tri správy denne sú bežný denný súhrn, 60 je predvolený strop (`LIMIT_SPRAV_DEN`). Posledný riadok sa zmestí do zápisov, ale nie do veľkosti bezplatnej databázy (500 MB, over v aktuálnom cenníku) – pri takom počte krabičiek strop zníž. Prečítané riadky limit neohrozujú: krabička na strope ich spôsobí asi 6 000 denne.
 
+**`/_stav` nevolaj v slučke.** Počíta všetky uložené správy: jedno volanie prečíta približne toľko riadkov D1, koľko správ je uložených, a k tomu dnešné (zmerané v lokálnom workerd). Pri 100 krabičkách na strope je to asi 186 000 riadkov z bezplatných 5 miliónov denne; po ich vyčerpaní relé vracia všetkým 503. Stačí raz denne alebo keď niečo hľadáš.
+
 | Limit | Hodnota |
 |---|---|
 | správa | 4 096 B, jeden riadok |
 | nové správy krabičky | 60 za deň (UTC); opakované sa nepočítajú |
 | jedna odpoveď pri čítaní | 100 správ, menej ako 0,5 MiB |
 | zapísané krabičky | 500 |
-| mazanie | raz denne, najviac 10 000 správ na beh |
+| mazanie | raz denne, najviac 10 000 správ na beh; keď nestačí, beh skončí chybou a ďalší pokračuje |
 
 **Známe obmedzenia:** kto pozná adresu relé, vie aj bez kľúča míňať denné požiadavky účtu – uložiť však nič nevie. Adresa sa objaví vo verejnom zázname nasadenia na GitHube; bezpečnosť na jej utajení nestojí. Relé počíta s jednou databázou D1 bez replikácie na čítanie; nezapínaj ju.
 

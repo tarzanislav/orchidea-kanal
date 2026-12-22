@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import { DEN_MS, NAJVIAC_RIADKOV } from '../src/databaza.ts';
 import { upratuj } from '../src/obsluha.ts';
 import { ServerZberaca, platneId, platnaTema, riadokSurovy, rozoberPoll, tvarSpravy, zRiadkuSuroveho } from './support/orchidea.ts';
-import { POLUDNIE, RELE, Rele, TEMA, idZ, idcka, odtlacokKluca, oh1, oh2 } from './support/rele.ts';
+import { POLUDNIE, RELE, Rele, TEMA, idZ, idcka, odtlacokKluca, oh1, oh2, zaznamy } from './support/rele.ts';
 import type { Krabicka, Odpoved } from './support/rele.ts';
 
 const P1 = '0123456789abcdef';
@@ -271,14 +271,16 @@ describe('mazanie po 30 dňoch', () => {
     assert.equal(r.db.pocet('krabicky'), 1, 'krabička ostáva');
   });
 
-  it('jeden beh urobí najviac 20 dávok (limit dopytov) a zvyšok dokončí ďalší', async () => {
+  it('jeden beh urobí najviac 20 dávok (limit dopytov) a skončí chybou; zvyšok dokončí ďalší', async () => {
     const r = new Rele();
     await r.krabicka(P1);
     r.db.sqlite.exec('BEGIN');
     for (let i = 1; i <= 10_100; i++) vloz(r, i);
     r.db.sqlite.exec('COMMIT');
     r.db.prikazov = 0;
-    await upratuj(r.db, POLUDNIE);
+    zaznamy.length = 0;
+    await assert.rejects(upratuj(r.db, POLUDNIE), { message: 'mazanie_nedokoncene' });
+    assert.deepEqual(zaznamy, [['mazanie_nedokoncene']]);
     assert.equal(r.db.prikazov, 20);
     assert.equal(r.db.pocet('spravy'), 100);
     await upratuj(r.db, POLUDNIE);
