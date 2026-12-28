@@ -95,7 +95,7 @@ Tlačidlá v Cloudflare a GitHube sa občas premenujú. Keď niečo nenájdeš, 
 2. Meno: `orchidea-kanal`.
 3. V umiestnení údajov (Data location) zvoľ **jurisdikciu → European Union**. Nestačí „location hint“ – to je len želanie. **Jurisdikcia sa určuje pri vytvorení a neskôr sa nedá zmeniť.**
 4. Skopíruj ID databázy (Database ID). Nie je tajné.
-5. Vo `wrangler.jsonc` nahraď `DOPLNIT-ID-DATABAZY-D1` týmto ID (cez PR).
+5. Vo `wrangler.jsonc` daj toto ID do `database_id` (cez PR).
 
 Kto má na počítači Wrangler, môže namiesto bodov 1 až 4 použiť `wrangler d1 create orchidea-kanal --jurisdiction=eu`. Nasadenie samo overí, že databáza je v EÚ, a ak nie je, zastaví sa.
 
