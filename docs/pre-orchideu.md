@@ -1,6 +1,6 @@
 # Čo musí robiť Orchidea, aby relé fungovalo
 
-Pre kód krabičky a domáceho servera. Podrobnosti sú v [README](../README.md). Tvar OH2 je dohodnutý 31. 12. 2026, záväzné budú spoločné vzory.
+Pre kód krabičky a domáceho servera. Podrobnosti sú v [README](../README.md). Tvar OH2 je dohodnutý 31. 12. 2026, záväzné sú spoločné vzory v `test/vzory/oh2.json`.
 
 ## Krabička
 
@@ -41,5 +41,5 @@ Pre kód krabičky a domáceho servera. Podrobnosti sú v [README](../README.md)
 
 ## Na spoločnú kontrolu
 
-- Spoločné vzory OH2, dobré aj zlé.
+- Zápis krabičky na relé a čítanie s `Authorization` na strane Orchidey.
 - Domáci server číta dnes v jednom kole len jednu stránku, pozná len OH1, neposiela `Authorization` a nad 200 správ denne ďalšie zahodí. Krabička pri každej chybe skúša stále tú istú správu na čele radu (stav kódu z 22. 12. 2026).

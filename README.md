@@ -9,7 +9,7 @@ krabička ──HTTPS POST──▶ toto relé ◀──HTTPS GET raz za 15 min�
 
 Je to hlavná cesta. Záložná je verejné `ntfy.sh`, preto má relé rovnaký tvar adries a odpovedí. Čo musí urobiť krabička a domáci server, je na jednej strane v [docs/pre-orchideu.md](docs/pre-orchideu.md).
 
-> **Stav:** v prevádzke od 28. 12. 2026. Tvar správ OH2 je dohodnutý 31. 12. 2026, záväzné budú spoločné vzory. OH1 relé prijíma, kým ho posielajú staršie krabičky.
+> **Stav:** v prevádzke od 28. 12. 2026. Tvar správ OH2 je dohodnutý 31. 12. 2026, záväzné sú spoločné vzory v `test/vzory/oh2.json`. OH1 relé prijíma, kým ho posielajú staršie krabičky.
 
 ## Čo vidí a nevidí prevádzkovateľ
 
