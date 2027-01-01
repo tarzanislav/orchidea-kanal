@@ -7,16 +7,16 @@ export const NAJVIAC_SPRAVA_B = 4096;
 interface Tvar {
   readonly predpona: string;
   readonly telo: RegExp;
-  /** Najkratšie telo v znakoch: 65 B bod P-256 + aspoň 1 B textu + 16 B značka GCM. */
+  /** Najkratšie telo v znakoch. OH1: 65 B bod P-256 + 1 B textu + 16 B značka. OH2: 16 B soľ + 8 B počítadlo + 1 B textu + 16 B značka. */
   readonly najmenej: number;
   /** Môže mať zápis base64 túto dĺžku? */
   readonly dlzka: (n: number) => boolean;
 }
 
-/** Známe verzie formátu. OH1 má štandardné base64 s doplnením „=“, OH2 base64url bez neho (návrh z 22. 12. 2026). */
+/** Známe verzie formátu. OH1 má štandardné base64 s doplnením „=“, OH2 base64url bez neho (spoločný kľúč, 31. 12. 2026). */
 const TVARY: readonly Tvar[] = [
   { predpona: 'OH1', telo: /^[A-Za-z0-9+/]+={0,2}$/, najmenej: 112, dlzka: (n) => n % 4 === 0 },
-  { predpona: 'OH2', telo: /^[A-Za-z0-9_-]+$/, najmenej: 110, dlzka: (n) => n % 4 !== 1 },
+  { predpona: 'OH2', telo: /^[A-Za-z0-9_-]+$/, najmenej: 55, dlzka: (n) => n % 4 !== 1 },
 ];
 
 const PSEUDONYM = /^[0-9a-f]{16}$/;

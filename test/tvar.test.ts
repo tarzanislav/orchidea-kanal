@@ -21,6 +21,16 @@ describe('tvar správy', () => {
     assert.equal(rozober(hlava + 'A'.repeat(4097 - hlava.length)), null);
   });
 
+  it('OH2: najkratší riadok má 76 B a najdlhší prenesie 3 016 B textu', () => {
+    const najkratsi = oh2(P, 1);
+    assert.equal(najkratsi.length, 76);
+    assert.ok(rozober(najkratsi));
+    assert.equal(rozober(`OH2 ${P} ${'A'.repeat(54)}`), null, 'bez textu');
+    assert.equal(oh2(P, 3016).length, 4096);
+    assert.ok(rozober(oh2(P, 3016)));
+    assert.equal(rozober(oh2(P, 3017)), null);
+  });
+
   it('nezamení si abecedy: OH1 s base64url a OH2 so štandardným base64 neprejdú', () => {
     const telo = 'A'.repeat(108);
     assert.ok(rozober(`OH1 ${P} ${telo}+/A=`));
@@ -59,8 +69,8 @@ describe('tvar správy', () => {
       `OH1 ${P} ${telo.slice(4)}ÁAA`,
       `OH1 ${P} ${telo.slice(1)}\0`,
       `\uFEFFOH1 ${P} ${telo}`,
-      `OH2 ${P} ${'A'.repeat(109)}`,
-      `OH2 ${P} ${'A'.repeat(113)}`,
+      `OH2 ${P} ${'A'.repeat(54)}`,
+      `OH2 ${P} ${'A'.repeat(57)}`,
       `{"id":"x"}`,
     ];
     for (const riadok of zle) assert.equal(rozober(riadok), null, JSON.stringify(riadok));

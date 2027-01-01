@@ -1,6 +1,6 @@
 # Orchidea – kanál hlásení (relé)
 
-Malá služba na Cloudflare (Worker a databáza D1), cez ktorú krabičky Orchidey **mimo domácej siete** posielajú vlastníkovi šifrované hlásenia o chybách. Relé správu prijme, odloží a vydá ju domácemu serveru. **Obsah nečíta a nevie ho dešifrovať** – kľúč na dešifrovanie má len počítač vlastníka.
+Malá služba na Cloudflare (Worker a databáza D1), cez ktorú krabičky Orchidey **mimo domácej siete** posielajú vlastníkovi šifrované hlásenia o chybách. Relé správu prijme, odloží a vydá ju domácemu serveru. **Obsah nečíta a nevie ho dešifrovať** – kľúč na dešifrovanie má len počítač vlastníka, pri OH2 aj krabička, ktorá správu poslala.
 
 ```text
 krabička ──HTTPS POST──▶ toto relé ◀──HTTPS GET raz za 15 min── domáci server zberača ──▶ počítač vlastníka
@@ -9,7 +9,7 @@ krabička ──HTTPS POST──▶ toto relé ◀──HTTPS GET raz za 15 min�
 
 Je to hlavná cesta. Záložná je verejné `ntfy.sh`, preto má relé rovnaký tvar adries a odpovedí. Čo musí urobiť krabička a domáci server, je na jednej strane v [docs/pre-orchideu.md](docs/pre-orchideu.md).
 
-> **Stav:** pripravené na skúšku, zatiaľ nenasadené. Tvar správ OH2 je návrh, záväzný až po spoločnej kontrole.
+> **Stav:** v prevádzke od 28. 12. 2026. Tvar správ OH2 je dohodnutý 31. 12. 2026, záväzné sú spoločné vzory v `test/vzory/oh2.json`. OH1 relé prijíma, kým ho posielajú staršie krabičky.
 
 ## Čo vidí a nevidí prevádzkovateľ
 
@@ -45,7 +45,7 @@ Každé volanie okrem neznámych adries potrebuje hlavičku `Authorization: Bear
 **Tvar správy** (jediné miesto v kóde: `src/tvar.ts`):
 
 - `OH1 <pseudonym> <telo>` – telo je štandardné base64 s doplnením `=`.
-- `OH2 <pseudonym> <telo>` – telo je base64url bez `=`.
+- `OH2 <pseudonym> <telo>` – telo je base64url bez `=`: soľ (16 B), šifra (počítadlo 8 B a text) a značka (16 B). Riadok má 76 až 4 096 B, na text ostane najviac 3 016 B.
 - Pseudonym je 16 malých šestnástkových znakov, téma 24 až 64 znakov `A–Z a–z 0–9 _ -`.
 
 Relé kontroluje predponu, pseudonym, dĺžku a znaky. Telo nedekóduje.

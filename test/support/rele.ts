@@ -16,9 +16,9 @@ export const POLUDNIE = Date.UTC(2026, 11, 22, 12);
 export const novyKluc = (): string => randomBytes(32).toString('base64url');
 export const odtlacokKluca = (kluc: string): string => createHash('sha256').update(Buffer.from(kluc, 'base64url')).digest('hex');
 
-/** Správa v tvare OH1: náhodné bajty dĺžky, akú má šifra textu s `text` bajtmi. */
+/** Správa: náhodné bajty dĺžky, akú má šifra textu s `text` bajtmi. OH1 nesie bod P-256, OH2 soľ a počítadlo. */
 export const oh1 = (pseudonym: string, text = 40): string => `OH1 ${pseudonym} ${randomBytes(65 + text + 16).toString('base64')}`;
-export const oh2 = (pseudonym: string, text = 40): string => `OH2 ${pseudonym} ${randomBytes(65 + text + 16).toString('base64url')}`;
+export const oh2 = (pseudonym: string, text = 40): string => `OH2 ${pseudonym} ${randomBytes(16 + 8 + text + 16).toString('base64url')}`;
 
 export interface Odpoved {
   readonly stav: number;
